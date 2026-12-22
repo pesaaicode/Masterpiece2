@@ -40,6 +40,21 @@ with tempfile.TemporaryDirectory(prefix="masterpiece-ffmpeg-") as deps:
                   "-c:v","libx264","-preset","veryfast","-crf","20","-maxrate","5500k","-bufsize","8000k","-threads","2","-movflags","+faststart",str(tmp)]
             subprocess.run(args,check=True,timeout=180,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
         try:
+            # Reuse the already rendered and verified public assets for the same
+            # approved source ID and scene number. New clips are rendered normally.
+            previous = "https://masterpiece-tanzania-demo.onrender.com/films/" + name
+            try:
+                subprocess.run(["curl","-fsSL","--max-time","45",previous,"-o",str(tmp)],check=True,timeout=50,stderr=subprocess.PIPE)
+                with tmp.open("rb") as f:
+                    header=f.read(32)
+                if b"ftyp" not in header or tmp.stat().st_size < 20000:
+                    raise RuntimeError("Not a valid cached MP4")
+                subprocess.run([ffmpeg,"-v","error","-nostdin","-i",str(tmp),"-frames:v","1","-f","null","-"],check=True,timeout=20,stderr=subprocess.PIPE)
+                tmp.replace(target)
+                print(f"REUSED EDIT {c['original']:02d} {c['label']}",flush=True)
+                return {**c,"source_original":source,"src":"/films/"+name,"tone":"graded","edited":True}
+            except Exception:
+                tmp.unlink(missing_ok=True)
             # Try range-based remote input first, then a bounded temporary download.
             try:
                 encode(source)
